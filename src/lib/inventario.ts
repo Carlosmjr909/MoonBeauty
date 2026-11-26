@@ -55,6 +55,11 @@ export type Producto = {
 	/** Tonos o colores disponibles, cada uno con su foto. */
 	tonos: Tono[];
 	precio: number;
+	/**
+	 * Precio original antes de la oferta. Cuando es > 0 el producto está
+	 * en oferta: se muestra tachado y `precio` es el precio actual.
+	 */
+	precioAnterior: number;
 	stock: number;
 	popular: boolean;
 	/** Si aparece en el carrusel "New arrivals" de la portada. */
@@ -183,6 +188,7 @@ export function escucharProductos(
 					imagenes: normalizarImagenes(datos.imagenes),
 					tonos: normalizarTonos(datos.tonos),
 					precio: Number(datos.precio ?? 0),
+					precioAnterior: Number(datos.precioAnterior ?? 0),
 					stock: Number(datos.stock ?? 0),
 					popular: Boolean(datos.popular ?? false),
 					nuevoIngreso: Boolean(datos.nuevoIngreso ?? false)

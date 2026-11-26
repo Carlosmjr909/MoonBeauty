@@ -25,6 +25,8 @@ export type ProductoPublico = {
 	/** Tonos disponibles, cada uno con su foto. */
 	tonos: Tono[];
 	precio: number;
+	/** Precio original antes de la oferta; 0 si no hay oferta. */
+	precioAnterior: number;
 	stock: number;
 	popular: boolean;
 	nuevoIngreso: boolean;
@@ -69,6 +71,7 @@ export async function obtenerProductosPublicos(): Promise<ProductoPublico[]> {
 			imagenes: normalizarImagenes(datos.imagenes),
 			tonos: normalizarTonos(datos.tonos),
 			precio: Number(datos.precio ?? 0),
+			precioAnterior: Number(datos.precioAnterior ?? 0),
 			stock: Number(datos.stock ?? 0),
 			popular: Boolean(datos.popular ?? false),
 			nuevoIngreso: Boolean(datos.nuevoIngreso ?? false),

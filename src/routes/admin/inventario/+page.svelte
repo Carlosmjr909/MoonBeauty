@@ -40,6 +40,7 @@
 		modoDeUso: "",
 		// Texto: se acepta "30,5" o "30.50" (ver leerPrecioUSD).
 		precio: "",
+		precioAnterior: "",
 		stock: 0,
 		popular: false,
 		nuevoIngreso: false
@@ -147,6 +148,7 @@
 		ingredientes?: string;
 		modoDeUso?: string;
 		precio?: number;
+		precioAnterior?: number;
 		stock?: number;
 		popular?: boolean;
 		nuevoIngreso?: boolean;
@@ -168,6 +170,111 @@
 		}
 		delete preciosInvalidos[id];
 		actualizarCampoPendiente(id, "precio", precio);
+	}
+
+	const preciosAnterioresInvalidos = $state<Record<string, boolean>>({});
+
+	function cambiarPrecioAnteriorEnTabla(id: string, texto: string) {
+		if (texto.trim() === "" || texto.trim() === "0") {
+			delete preciosAnterioresInvalidos[id];
+			actualizarCampoPendiente(id, "precioAnterior", 0);
+			return;
+		}
+		const precio = leerPrecioUSD(texto);
+		if (precio === null) {
+			preciosAnterioresInvalidos[id] = true;
+			return;
+		}
+		delete preciosAnterioresInvalidos[id];
+		actualizarCampoPendiente(id, "precioAnterior", precio);
+	}
+
+	/* ---- Ofertas globales ---- */
+
+	let ofertaDescuento = $state("");
+	let ofertaCategoria = $state("todas");
+	let aplicandoOferta = $state(false);
+	let quitandoOferta = $state(false);
+	let avisoOferta = $state("");
+
+	async function aplicarOfertaGlobal() {
+		const pct = leerPrecioUSD(ofertaDescuento);
+		if (pct === null || pct <= 0 || pct >= 100) {
+			error = "Escribe un descuento válido (ej: 20 para 20%).";
+			return;
+		}
+
+		const objetivo = productos.filter((p) => {
+			if (ofertaCategoria === "todas") return true;
+			return p.categorias?.includes(ofertaCategoria) || p.Tipo === ofertaCategoria;
+		});
+
+		if (objetivo.length === 0) {
+			error = "No hay productos en la categoría seleccionada.";
+			return;
+		}
+
+		const confirmado = confirm(
+			`¿Aplicar ${pct}% de descuento a ${objetivo.length} producto${objetivo.length === 1 ? "" : "s"}?\n\nEl precio actual quedará como precio anterior (tachado) y el nuevo precio será el precio con descuento.`
+		);
+		if (!confirmado) return;
+
+		aplicandoOferta = true;
+		error = null;
+
+		try {
+			for (const p of objetivo) {
+				const precioConDescuento = Math.round(p.precio * (1 - pct / 100) * 100) / 100;
+				await actualizarProducto(p.id, {
+					precioAnterior: p.precioAnterior > 0 ? p.precioAnterior : p.precio,
+					precio: precioConDescuento
+				});
+			}
+			avisoOferta = `Oferta del ${pct}% aplicada a ${objetivo.length} producto${objetivo.length === 1 ? "" : "s"}.`;
+			setTimeout(() => { avisoOferta = ""; }, 5000);
+		} catch (err) {
+			error = err instanceof Error ? err.message : "No se pudo aplicar la oferta.";
+		} finally {
+			aplicandoOferta = false;
+		}
+	}
+
+	async function quitarOfertaGlobal() {
+		const objetivo = productos.filter((p) => {
+			const enOferta = p.precioAnterior > 0 && p.precioAnterior > p.precio;
+			if (!enOferta) return false;
+			if (ofertaCategoria === "todas") return true;
+			return p.categorias?.includes(ofertaCategoria) || p.Tipo === ofertaCategoria;
+		});
+
+		if (objetivo.length === 0) {
+			avisoOferta = "No hay productos en oferta en la selección actual.";
+			setTimeout(() => { avisoOferta = ""; }, 3000);
+			return;
+		}
+
+		const confirmado = confirm(
+			`¿Quitar la oferta de ${objetivo.length} producto${objetivo.length === 1 ? "" : "s"}?\n\nSe restaurará el precio original.`
+		);
+		if (!confirmado) return;
+
+		quitandoOferta = true;
+		error = null;
+
+		try {
+			for (const p of objetivo) {
+				await actualizarProducto(p.id, {
+					precio: p.precioAnterior,
+					precioAnterior: 0
+				});
+			}
+			avisoOferta = `Oferta quitada de ${objetivo.length} producto${objetivo.length === 1 ? "" : "s"}.`;
+			setTimeout(() => { avisoOferta = ""; }, 5000);
+		} catch (err) {
+			error = err instanceof Error ? err.message : "No se pudo quitar la oferta.";
+		} finally {
+			quitandoOferta = false;
+		}
 	}
 
 	const nombresCategorias = $derived(
@@ -433,6 +540,14 @@
 			return;
 		}
 
+		const precioAnteriorForm = formulario.precioAnterior.trim()
+			? leerPrecioUSD(formulario.precioAnterior)
+			: 0;
+		if (precioAnteriorForm === null) {
+			error = "El precio anterior no es válido. Déjalo vacío si no hay oferta.";
+			return;
+		}
+
 		guardando = true;
 		error = null;
 
@@ -458,6 +573,7 @@
 				imagenes: [],
 				tonos: [],
 				precio,
+				precioAnterior: precioAnteriorForm,
 				stock: Number(formulario.stock) || 0,
 				popular: formulario.popular,
 				nuevoIngreso: formulario.nuevoIngreso
@@ -525,6 +641,10 @@
 		const cambios = cambiosPorGuardar[id];
 		if (preciosInvalidos[id]) {
 			error = "El precio no es válido: escríbelo como 30 o 30,50.";
+			return;
+		}
+		if (preciosAnterioresInvalidos[id]) {
+			error = "El precio anterior no es válido. Escríbelo como 35 o 35,50, o ponlo en 0 para quitar la oferta.";
 			return;
 		}
 		if (!cambios || Object.keys(cambios).length === 0) return;
@@ -618,6 +738,79 @@
 		</div>
 	{/if}
 
+	<!-- ===== SECCIÓN OFERTAS ===== -->
+	<div class="mt-8 rounded-2xl border border-rose-100 bg-rose-50 p-6">
+		<div class="mb-4 flex items-center gap-3">
+			<span class="rounded-full bg-rose-500 px-3 py-1 text-xs font-bold uppercase tracking-widest text-white">
+				Ofertas
+			</span>
+			<p class="font-Manrope text-xl text-slate-700">Gestión de ofertas</p>
+		</div>
+
+		{#if avisoOferta}
+			<div class="mb-4 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
+				{avisoOferta}
+			</div>
+		{/if}
+
+		<div class="grid gap-4 sm:grid-cols-3">
+			<div class="flex flex-col gap-1">
+				<label for="oferta-descuento" class="text-sm font-semibold text-slate-600">
+					Descuento (%)
+				</label>
+				<input
+					id="oferta-descuento"
+					type="text"
+					inputmode="decimal"
+					placeholder="Ej: 20 (para 20% off)"
+					bind:value={ofertaDescuento}
+					class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+				/>
+			</div>
+
+			<div class="flex flex-col gap-1">
+				<label for="oferta-categoria" class="text-sm font-semibold text-slate-600">
+					Aplicar a
+				</label>
+				<select
+					id="oferta-categoria"
+					bind:value={ofertaCategoria}
+					class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+				>
+					<option value="todas">Todos los productos</option>
+					{#each nombresCategorias as nombre}
+						<option value={nombre}>{nombre}</option>
+					{/each}
+				</select>
+			</div>
+
+			<div class="flex items-end gap-2">
+				<button
+					type="button"
+					onclick={aplicarOfertaGlobal}
+					disabled={aplicandoOferta || quitandoOferta}
+					class="flex-1 rounded-full bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600 disabled:opacity-50"
+				>
+					{aplicandoOferta ? "Aplicando..." : "Aplicar oferta"}
+				</button>
+				<button
+					type="button"
+					onclick={quitarOfertaGlobal}
+					disabled={aplicandoOferta || quitandoOferta}
+					class="flex-1 rounded-full border border-rose-300 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+				>
+					{quitandoOferta ? "Quitando..." : "Quitar oferta"}
+				</button>
+			</div>
+		</div>
+
+		<p class="mt-3 text-xs text-slate-500">
+			<strong>Aplicar oferta:</strong> guarda el precio actual como "precio anterior" (tachado) y aplica el descuento como nuevo precio.<br />
+			<strong>Quitar oferta:</strong> restaura el precio original para los productos en oferta de la selección.
+		</p>
+	</div>
+	<!-- ===== FIN SECCIÓN OFERTAS ===== -->
+
 	<form
 		onsubmit={manejarAgregar}
 		class="mt-8 grid grid-cols-1 gap-4 rounded-2xl bg-slate-50 p-6 sm:grid-cols-2"
@@ -700,6 +893,20 @@
 				placeholder="Ej: 30,50"
 				bind:value={formulario.precio}
 				required
+				class="rounded-lg border border-slate-200 px-3 py-2"
+			/>
+		</div>
+
+		<div class="flex flex-col gap-1">
+			<label for="precioAnterior" class="text-sm font-semibold text-slate-600">
+				Precio anterior (USD) <span class="font-normal text-slate-400">— opcional, para mostrar oferta</span>
+			</label>
+			<input
+				id="precioAnterior"
+				type="text"
+				inputmode="decimal"
+				placeholder="Ej: 35,00 (déjalo vacío si no hay oferta)"
+				bind:value={formulario.precioAnterior}
 				class="rounded-lg border border-slate-200 px-3 py-2"
 			/>
 		</div>
@@ -1032,7 +1239,8 @@
 							<th class="py-2 pr-4">Nombre</th>
 							<th class="py-2 pr-4">Categorías</th>
 							<th class="py-2 pr-4">Marca</th>
-							<th class="py-2 pr-4">Precio</th>
+							<th class="py-2 pr-4">Precio actual</th>
+							<th class="py-2 pr-4">Precio anterior</th>
 							<th class="py-2 pr-4">Stock</th>
 							<th class="py-2 pr-4">Popular</th>
 							<th class="py-2 pr-4">New arrivals</th>
@@ -1124,6 +1332,36 @@
 												: 'border-slate-200'}"
 										/>
 									</div>
+								</td>
+								<td class="py-3 pr-4">
+									<div class="flex items-center gap-1">
+										<span class="text-slate-500">$</span>
+										<input
+											type="text"
+											inputmode="decimal"
+											aria-label="Precio anterior de {producto.Nombre}"
+											aria-invalid={preciosAnterioresInvalidos[producto.id] ?? false}
+											value={cambiosPorGuardar[producto.id]?.precioAnterior !== undefined
+												? (cambiosPorGuardar[producto.id].precioAnterior || "")
+												: (producto.precioAnterior || "")}
+											placeholder="0"
+											oninput={(evento) =>
+												cambiarPrecioAnteriorEnTabla(
+													producto.id,
+													(evento.target as HTMLInputElement).value
+												)}
+											class="w-20 rounded-lg border px-2 py-1 text-slate-700 {preciosAnterioresInvalidos[
+												producto.id
+											]
+												? 'border-red-400 bg-red-50'
+												: producto.precioAnterior > 0 && producto.precioAnterior > producto.precio
+													? 'border-rose-300 bg-rose-50'
+													: 'border-slate-200'}"
+										/>
+									</div>
+									{#if ((cambiosPorGuardar[producto.id]?.precioAnterior ?? producto.precioAnterior) || 0) > 0}
+										<p class="mt-0.5 text-xs text-rose-500">En oferta</p>
+									{/if}
 								</td>
 								<td class="py-3 pr-4">
 									<input

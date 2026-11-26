@@ -14,6 +14,8 @@
 		marca?: string | null;
 		especificacion?: string;
 		precio: number;
+		/** Precio original antes de la oferta; 0 o undefined si no hay oferta. */
+		precioAnterior?: number;
 		imagen: string;
 		id: string | number;
 		OfertaEnDivisas?: number;
@@ -36,6 +38,7 @@
 		marca = '',
 		especificacion = '',
 		precio,
+		precioAnterior = 0,
 		imagen,
 		id,
 		OfertaEnDivisas = 0,
@@ -44,6 +47,8 @@
 		etiquetaSuperior = 'tipo',
 		prioridad = false
 	}: PropTypes = $props();
+
+	const enOferta = $derived(precioAnterior > 0 && precioAnterior > precio);
 
 	const etiqueta = $derived(
 		etiquetaSuperior === 'marca' && marca ? marca : Tipo
@@ -110,6 +115,12 @@
 				>
 					Agotado
 				</span>
+			{:else if enOferta}
+				<span
+					class="absolute left-4 top-4 rounded-full bg-rose-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.15em] text-white shadow"
+				>
+					Oferta
+				</span>
 			{/if}
 		</a>
 
@@ -162,9 +173,20 @@
 			</p>
 		{/if}
 
-		<p class="text-lg font-bold text-sky-700">
-			{formatearUSD(precio)}
-		</p>
+		{#if enOferta}
+			<div class="flex items-baseline gap-2">
+				<p class="text-lg font-bold text-rose-600">
+					{formatearUSD(precio)}
+				</p>
+				<p class="text-sm text-slate-400 line-through">
+					{formatearUSD(precioAnterior)}
+				</p>
+			</div>
+		{:else}
+			<p class="text-lg font-bold text-sky-700">
+				{formatearUSD(precio)}
+			</p>
+		{/if}
 
 		{#if precioBolivares !== null}
 			<p class="font-semibold text-sky-700">

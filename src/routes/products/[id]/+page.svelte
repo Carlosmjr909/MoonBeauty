@@ -488,21 +488,39 @@
 				<div class="bg-slate-700 h-px w-24 my-8"></div>
 
 				<div class="gap-4 sm:flex-row sm:flex-wrap">
-					<div
-						class="rounded-4xl bg-sky-100 w-38 px-5 py-4 sm:min-w-52"
-					>
-						<p class="font-Manrope text-2xl text-sky-700 sm:text-3xl">
-							{formatearUSD(product.precio)}
-						</p>
-
-						{#if precioBolivares !== null}
-							<p
-								class="mt-1 text-lg font-semibold text-sky-700 sm:text-xl"
-							>
-								{formatearVES(precioBolivares)}
+					{#if product.precioAnterior > 0 && product.precioAnterior > product.precio}
+						<div class="flex items-stretch gap-3">
+							<div class="rounded-4xl bg-rose-50 px-5 py-4 sm:min-w-52">
+								<div class="flex items-baseline gap-3">
+									<p class="font-Manrope text-2xl font-bold text-rose-600 sm:text-3xl">
+										{formatearUSD(product.precio)}
+									</p>
+									<p class="text-lg text-slate-400 line-through sm:text-xl">
+										{formatearUSD(product.precioAnterior)}
+									</p>
+								</div>
+								{#if precioBolivares !== null}
+									<p class="mt-1 text-lg font-semibold text-rose-600 sm:text-xl">
+										{formatearVES(precioBolivares)}
+									</p>
+								{/if}
+							</div>
+							<span class="self-start rounded-full bg-rose-500 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-white shadow">
+								Oferta
+							</span>
+						</div>
+					{:else}
+						<div class="rounded-4xl bg-sky-100 w-38 px-5 py-4 sm:min-w-52">
+							<p class="font-Manrope text-2xl text-sky-700 sm:text-3xl">
+								{formatearUSD(product.precio)}
 							</p>
-						{/if}
-					</div>
+							{#if precioBolivares !== null}
+								<p class="mt-1 text-lg font-semibold text-sky-700 sm:text-xl">
+									{formatearVES(precioBolivares)}
+								</p>
+							{/if}
+						</div>
+					{/if}
 				</div>
 
 				<p
