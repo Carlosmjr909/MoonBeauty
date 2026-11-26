@@ -193,9 +193,46 @@
 
 	let ofertaDescuento = $state("");
 	let ofertaCategoria = $state("todas");
+	let ofertaProductosSeleccionados = $state<Set<string>>(new Set());
+	let busquedaOferta = $state("");
 	let aplicandoOferta = $state(false);
 	let quitandoOferta = $state(false);
 	let avisoOferta = $state("");
+
+	const productosFiltradosOferta = $derived.by(() => {
+		const texto = busquedaOferta.trim().toLowerCase();
+		if (!texto) return productos;
+		return productos.filter(
+			(p) =>
+				p.Nombre.toLowerCase().includes(texto) ||
+				p.marca.toLowerCase().includes(texto)
+		);
+	});
+
+	function alternarProductoOferta(id: string, marcado: boolean) {
+		const nuevo = new Set(ofertaProductosSeleccionados);
+		if (marcado) nuevo.add(id);
+		else nuevo.delete(id);
+		ofertaProductosSeleccionados = nuevo;
+	}
+
+	function seleccionarTodosOferta() {
+		ofertaProductosSeleccionados = new Set(productosFiltradosOferta.map((p) => p.id));
+	}
+
+	function deseleccionarTodosOferta() {
+		ofertaProductosSeleccionados = new Set();
+	}
+
+	function obtenerObjetivoOferta(): Producto[] {
+		if (ofertaCategoria === "productos-especificos") {
+			return productos.filter((p) => ofertaProductosSeleccionados.has(p.id));
+		}
+		if (ofertaCategoria === "todas") return productos;
+		return productos.filter(
+			(p) => p.categorias?.includes(ofertaCategoria) || p.Tipo === ofertaCategoria
+		);
+	}
 
 	async function aplicarOfertaGlobal() {
 		const pct = leerPrecioUSD(ofertaDescuento);
@@ -204,13 +241,16 @@
 			return;
 		}
 
-		const objetivo = productos.filter((p) => {
-			if (ofertaCategoria === "todas") return true;
-			return p.categorias?.includes(ofertaCategoria) || p.Tipo === ofertaCategoria;
-		});
+		const objetivo = obtenerObjetivoOferta();
+		if (ofertaCategoria === "productos-especificos" && objetivo.length === 0) {
+			error = "Selecciona al menos un producto.";
+			return;
+		}
 
 		if (objetivo.length === 0) {
-			error = "No hay productos en la categoría seleccionada.";
+			error = ofertaCategoria === "todas"
+				? "No hay productos en el inventario."
+				: "No hay productos en la categoría seleccionada.";
 			return;
 		}
 
@@ -240,12 +280,14 @@
 	}
 
 	async function quitarOfertaGlobal() {
-		const objetivo = productos.filter((p) => {
-			const enOferta = p.precioAnterior > 0 && p.precioAnterior > p.precio;
-			if (!enOferta) return false;
-			if (ofertaCategoria === "todas") return true;
-			return p.categorias?.includes(ofertaCategoria) || p.Tipo === ofertaCategoria;
-		});
+		const base = obtenerObjetivoOferta();
+		const objetivo = base.filter(
+			(p) => p.precioAnterior > 0 && p.precioAnterior > p.precio
+		);
+		if (ofertaCategoria === "productos-especificos" && base.length === 0) {
+			error = "Selecciona al menos un producto.";
+			return;
+		}
 
 		if (objetivo.length === 0) {
 			avisoOferta = "No hay productos en oferta en la selección actual.";
@@ -781,6 +823,7 @@
 					{#each nombresCategorias as nombre}
 						<option value={nombre}>{nombre}</option>
 					{/each}
+					<option value="productos-especificos">Productos específicos...</option>
 				</select>
 			</div>
 
@@ -803,6 +846,83 @@
 				</button>
 			</div>
 		</div>
+
+		{#if ofertaCategoria === "productos-especificos"}
+			<div class="mt-4 rounded-xl border border-rose-200 bg-white p-4">
+				<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+					<p class="text-sm font-semibold text-slate-600">
+						Selecciona los productos
+						{#if ofertaProductosSeleccionados.size > 0}
+							<span class="ml-1 rounded-full bg-rose-500 px-2 py-0.5 text-xs text-white">
+								{ofertaProductosSeleccionados.size} seleccionado{ofertaProductosSeleccionados.size === 1 ? "" : "s"}
+							</span>
+						{/if}
+					</p>
+					<div class="flex gap-2">
+						<button
+							type="button"
+							onclick={seleccionarTodosOferta}
+							class="text-xs font-semibold text-sky-600 hover:underline"
+						>
+							Seleccionar todos
+						</button>
+						<span class="text-slate-300">|</span>
+						<button
+							type="button"
+							onclick={deseleccionarTodosOferta}
+							class="text-xs font-semibold text-slate-500 hover:underline"
+						>
+							Deseleccionar
+						</button>
+					</div>
+				</div>
+
+				<div class="relative mb-3">
+					<Icon
+						icon="material-symbols:search"
+						width="16"
+						class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+					/>
+					<input
+						type="search"
+						placeholder="Buscar producto..."
+						bind:value={busquedaOferta}
+						class="h-9 w-full rounded-lg border border-slate-200 pl-8 pr-3 text-sm text-slate-700 outline-none focus:border-sky-300"
+					/>
+				</div>
+
+				<div class="max-h-56 overflow-y-auto">
+					{#if productosFiltradosOferta.length === 0}
+						<p class="py-2 text-sm text-slate-400">Sin resultados.</p>
+					{:else}
+						<div class="flex flex-col gap-1">
+							{#each productosFiltradosOferta as p (p.id)}
+								<label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition hover:bg-slate-50">
+									<input
+										type="checkbox"
+										checked={ofertaProductosSeleccionados.has(p.id)}
+										onchange={(ev) => alternarProductoOferta(p.id, ev.currentTarget.checked)}
+										class="h-4 w-4 shrink-0 rounded border-slate-300"
+									/>
+									{#if p.imagen}
+										<img src={p.imagen} alt="" class="h-9 w-9 shrink-0 rounded-lg object-cover" />
+									{/if}
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-sm font-semibold text-slate-700">{p.Nombre}</p>
+										<p class="text-xs text-slate-400">
+											${p.precio}
+											{#if p.precioAnterior > 0 && p.precioAnterior > p.precio}
+												· <span class="text-rose-500">En oferta</span>
+											{/if}
+										</p>
+									</div>
+								</label>
+							{/each}
+						</div>
+					{/if}
+				</div>
+			</div>
+		{/if}
 
 		<p class="mt-3 text-xs text-slate-500">
 			<strong>Aplicar oferta:</strong> guarda el precio actual como "precio anterior" (tachado) y aplica el descuento como nuevo precio.<br />
